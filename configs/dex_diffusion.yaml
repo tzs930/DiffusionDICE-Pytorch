@@ -1,0 +1,93 @@
+# ── Experiment ───────────────────────────────────────────────────────────────
+method: DexDICE-Diffusion
+env_id: SafetyPointCircle1-v0
+cid: 0
+pid: 0
+
+use_wandb: True
+wandb:
+  project: dexdice_rebuttal_baselines
+  entity: tzs930
+  settings: {}
+
+# ── Dataset paths and split ───────────────────────────────────────────────────
+dataset:
+  dataset_path: /home/siseo/dexdice_dataset/SafetyPointCircle1-v0
+
+  expert:
+    types: ['dsrl-performance-v0']      # performant demonstrations
+    start_indices: [0]
+    num_trajs: [10]                     # list, one entry per type; -1 = use all
+
+  safe:
+    types: ['dsrl-safe-v0']             # safe demonstrations
+    start_indices: [0]
+    num_trajs: [10]
+
+  mixed:
+    types: ['dsrl-shuffled-v0']         # unlabeled / mixed demonstrations
+    start_indices: [0]
+    num_trajs: [-1]                     # -1 = use all available
+
+# ── Replay buffer ─────────────────────────────────────────────────────────────
+replay_buffer:
+  max_replay_buffer_size: 1000000
+  use_absorbing_state: False
+  standardize_obs: False
+  standardize_act: False
+
+# ── Diffusion model ───────────────────────────────────────────────────────────
+diffusion:
+  actor_load_path: null                 # null = auto BC pretrain on mixed data
+  diffusion_steps: 15
+  # BC pretraining (only used when actor_load_path is null)
+  bc_epochs: 200                        # score-matching epochs
+  bc_lr: 1.0e-4
+  bc_batch_size: 4096
+  bc_steps_per_epoch: 1000
+  hidden_dim: 256
+  n_hidden: 2
+  M: 16                                 # noisy copies per action for w_t training
+  inference_sample: 4                   # candidate actions per state at train-time scoring
+  eval_diffusion_steps: 10              # fewer steps during eval (default: same as diffusion_steps)
+  wt_lr: 3.0e-4
+
+# ── Training ──────────────────────────────────────────────────────────────────
+train:
+  seed: 0
+  total_iteration: 1000000
+  eval_freq: 10000
+  save_freq: 100000
+  batch_size: 256
+  num_evals: 10
+  save_policy_path: ./checkpoints/dex_diffusion
+
+  cost_threshold: 40.0                  # cumulative cost budget for evaluation
+
+  # ─ DexDICE DICE parameters ───────────────────────────────────────────────
+  gamma: 0.99
+  alpha: 0.5                            # f-divergence temperature
+  lambda_starts: 0.0                    # initial Lagrangian λ
+
+  lr_nu: 3.0e-4                         # nu_network learning rate
+  lr_disc: 3.0e-4                       # discriminator learning rate
+  lr_lambda: 3.0e-4                     # Lagrangian λ learning rate
+  weight_decay: 1.0e-4
+
+  # Gradient penalties (WGAN-GP)
+  disc_gp_weight: 10.0
+  uc_disc_gp_weight: 10.0
+  nu_gp_weight: 10.0
+
+  # Discriminator training schedule
+  disc_steps: 1                         # disc updates per nu/lambda step
+  prior_learning_during_train: True     # keep training discs in main loop
+  pretrain_steps: 10000                 # warm-start steps before main loop
+
+  # Safety threshold
+  disc_quantile: 0.3                    # quantile on safe-data discriminator scores
+  threshold_update_freq: 1000           # steps between threshold refreshes
+
+  # LR schedule (optional cosine annealing)
+  use_lr_schedule: False
+  min_value_lr: 1.0e-5

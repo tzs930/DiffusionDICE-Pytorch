@@ -1,0 +1,48 @@
+# ── Experiment ──────────────────────────────────────────────────────────────
+save_model: True
+train_epoch: 100
+evaluation_interval: 4
+seed_per_evaluation: 10
+
+# ── Network architecture ─────────────────────────────────────────────────────
+hidden_dim: 256
+n_hidden: 2
+
+# ── Diffusion ────────────────────────────────────────────────────────────────
+diffusion_steps: 15
+M: 16                   # noisy copies of each action for w_t training
+inference_sample: 4     # candidate actions per state at eval time
+
+# ── Optimizers ───────────────────────────────────────────────────────────────
+value_lr: 3.0e-4        # used for nu_network
+wt_lr: 3.0e-4
+disc_lr: 3.0e-4         # used for disc_network and uc_disc_network
+lambda_lr: 3.0e-4
+weight_decay: 1.0e-4
+use_lr_schedule: 0
+min_value_lr: 1.0e-5
+
+# ── DexDICE algorithm ─────────────────────────────────────────────────────────
+gamma: 0.99
+alpha: 0.5              # f-divergence temperature (same as DiffusionDICE)
+lambda_starts: 0.0      # initial value for Lagrangian λ
+
+# Gradient penalties (WGAN-GP)
+disc_gp_weight: 10.0
+uc_disc_gp_weight: 10.0
+nu_gp_weight: 10.0
+
+# Discriminator training
+disc_steps: 1                          # disc update steps per nu/lambda update
+prior_learning_during_train: True      # continue training discs in main loop
+pretrain_steps: 10000                  # warm-start disc steps before main loop
+
+# Safety
+safe_quantile: 0.3                     # threshold percentile on safe-disc scores
+uncertainty_threshold_update_freq: 1000
+
+# ── Guidance scale per environment type ──────────────────────────────────────
+s:
+  medium: 1.0
+  medium-replay: 1.0
+  medium-expert: 1.0
