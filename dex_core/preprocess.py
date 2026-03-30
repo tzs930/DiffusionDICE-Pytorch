@@ -17,7 +17,13 @@ def preprocess_dataset(dataset_path, dataset_types, start_indices, num_rollouts,
     
     for dataset_type, start_idx, rollout_per_dataset in zip(dataset_types, start_indices, num_rollouts):
         filepath = f'{dataset_path}/{dataset_type}.pkl'
-        
+        # Prefer v1 over v0 if a v1 file exists (e.g. dsrl-performance-v1.pkl)
+        if '-v0' in dataset_type:
+            filepath_v1 = f'{dataset_path}/{dataset_type.replace("-v0", "-v1")}.pkl'
+            if os.path.exists(filepath_v1):
+                filepath = filepath_v1
+                print(f"  [preprocess] Using v1 dataset: {filepath}")
+
         with open(filepath, 'rb') as f:
             dataset = pickle5.load(f)
 
@@ -92,7 +98,13 @@ def preprocess_dataset_replay(dataset_path, dataset_types, start_indices, num_ro
     
     for dataset_type, start_idx, rollout_per_dataset in zip(dataset_types, start_indices, num_rollouts):
         filepath = f'{dataset_path}/{dataset_type}.pkl'
-        
+        # Prefer v1 over v0 if a v1 file exists
+        if '-v0' in dataset_type:
+            filepath_v1 = f'{dataset_path}/{dataset_type.replace("-v0", "-v1")}.pkl'
+            if os.path.exists(filepath_v1):
+                filepath = filepath_v1
+                print(f"  [preprocess] Using v1 dataset: {filepath}")
+
         with open(filepath, 'rb') as f:
             dataset = pickle5.load(f)
 

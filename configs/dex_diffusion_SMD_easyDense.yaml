@@ -1,0 +1,86 @@
+# ── Experiment ───────────────────────────────────────────────────────────────
+method: DexDICE-Diffusion
+env_id: SafeMetaDrive-easydense-v0
+cid: 0
+pid: 0
+
+use_wandb: True
+wandb:
+  project: dexdice_rebuttal_diffusion_torch
+  entity: tzs930
+  settings: {}
+
+# ── Dataset paths and split ───────────────────────────────────────────────────
+dataset:
+  dataset_path: /mnt/nfs/dex_dataset/SafeMetaDrive-easydense-v0
+
+  expert:
+    types: ['dsrl-performance-v0']
+    start_indices: [0]
+    num_trajs: [10]
+
+  safe:
+    types: ['dsrl-safe-v0']
+    start_indices: [0]
+    num_trajs: [10]
+
+  mixed:
+    types: ['dsrl-shuffled-v0']
+    start_indices: [0]
+    num_trajs: [-1]
+
+# ── Replay buffer ─────────────────────────────────────────────────────────────
+replay_buffer:
+  max_replay_buffer_size: 1000000
+  use_absorbing_state: False
+  standardize_obs: False
+  standardize_act: False
+
+# ── Diffusion model ───────────────────────────────────────────────────────────
+diffusion:
+  actor_load_path: null
+  diffusion_steps: 15
+  bc_epochs: 200
+  bc_lr: 1.0e-4
+  bc_batch_size: 4096
+  bc_steps_per_epoch: 1000
+  hidden_dim: 256
+  n_hidden: 2
+  M: 16
+  inference_sample: 4
+  eval_diffusion_steps: 10
+  wt_lr: 3.0e-4
+
+# ── Training ──────────────────────────────────────────────────────────────────
+train:
+  seed: 0
+  total_iteration: 1000000
+  eval_freq: 10000
+  save_freq: 100000
+  batch_size: 512
+  num_evals: 10
+  save_policy_path: ./checkpoints/dex_diffusion
+
+  cost_threshold: 40.0
+  gamma: 0.99
+  alpha: 0.
+  lambda_starts: 0.0
+
+  lr_nu: 3.0e-4
+  lr_disc: 3.0e-4
+  lr_lambda: 3.0e-4
+  weight_decay: 1.0e-4
+
+  disc_gp_weight: 10.0
+  uc_disc_gp_weight: 0.0
+  nu_gp_weight: 10.0
+
+  disc_steps: 1
+  prior_learning_during_train: True
+  pretrain_steps: 10000
+
+  disc_quantile: 0.01
+  threshold_update_freq: 1000
+
+  use_lr_schedule: False
+  min_value_lr: 1.0e-5

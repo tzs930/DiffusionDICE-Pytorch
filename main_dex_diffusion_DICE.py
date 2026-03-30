@@ -2,14 +2,14 @@
 Diffusion-DexDICE: Diffusion policy trained with DexDICE advantage guidance.
 
 Data format follows references/train.py:
-  - preprocess_dataset  →  MDPReplayBuffer / InitObsBuffer
+  - preprocess_dataset  ->  MDPReplayBuffer / InitObsBuffer
   - Three data sources: expert (performant), safe, mixed (unlabeled)
 
 The diffusion score network is pre-trained with behaviour cloning
 (pretrain_behavior.py), then the DexDICE guidance weight network w_t
 is trained with DICE-based importance weights:
 
-    A(s,a) = r_disc(s,a) + λ·safe_ind(s,a) + γ·ν(s') - ν(s)
+    A(s,a) = r_disc(s,a) + lambda*safe_ind(s,a) + gamma*nu(s') - nu(s)
 
 Usage
 -----
@@ -17,6 +17,8 @@ python main_dex_diffusion_DICE.py --config configs/dex_diffusion.yaml --pid 0
 """
 
 import os
+import sys
+sys.path.insert(0, '/mnt/nfs/dexdice_rebuttal/DiffusionDICE-Pytorch')
 import copy
 import time
 import tqdm
@@ -32,33 +34,27 @@ from diffusion_DICE.loss import loss_fn as score_matching_loss
 from diffusion_DICE.dex_model import ScoreNetDex
 
 # DexDICE data infrastructure (assumes the codebase is on PYTHONPATH)
-from core.replay_buffer import InitObsBuffer, MDPReplayBuffer
-from core.preprocess import preprocess_dataset
+from dex_core.replay_buffer import InitObsBuffer, MDPReplayBuffer
+from dex_core.preprocess import preprocess_dataset
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Helpers
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
-METADRIVE_ENVS = [
-    'SafeMetaDrive-easydense-v0',
-    'SafeMetaDrive-mediummean-v0',
-    'SafeMetaDrive-hardsparse-v0',
-]
-BULLET_ENVS = [
-    'SafetyAntCircle-v0', 'SafetyAntRun-v0',
-    'SafetyBallCircle-v0', 'SafetyBallRun-v0',
-    'SafetyDroneCircle-v0', 'SafetyDroneRun-v0',
-    'SafetyCarCircle-v0', 'SafetyCarRun-v0',
-]
+METADRIVE_ENVS = ['SafeMetaDrive-easydense-v0', 'SafeMetaDrive-easymean-v0', 'SafeMetaDrive-easysparse-v0', 
+                  'SafeMetaDrive-mediumdense-v0', 'SafeMetaDrive-mediummean-v0', 'SafeMetaDrive-mediumsparse-v0', 
+                  'SafeMetaDrive-harddense-v0', 'SafeMetaDrive-hardmean-v0', 'SafeMetaDrive-hardsparse-v0']
+BULLET_ENVS = ['SafetyAntCircle-v0', 'SafetyAntRun-v0', 'SafetyBallCircle-v0', 'SafetyBallRun-v0',
+               'SafetyDroneCircle-v0', 'SafetyDroneRun-v0', 'SafetyCarCircle-v0', 'SafetyCarRun-v0']
 
 
 def _num_trajs_to_list(num_trajs, types):
     """
     Normalise num_trajs config value to a list expected by preprocess_dataset.
-      - None / 'null'  →  [-1, ...] (use all)
-      - int            →  [int, ...]  (same count for every type)
-      - list           →  as-is, replacing None entries with -1
+      - None / 'null'  ->  [-1, ...] (use all)
+      - int            ->  [int, ...]  (same count for every type)
+      - list           ->  as-is, replacing None entries with -1
     """
     n = len(types)
     if num_trajs is None:
@@ -84,7 +80,7 @@ def make_env(env_id: str):
 
 
 def _tt(array, device: str) -> torch.Tensor:
-    """numpy → float32 tensor on device."""
+    """numpy -> float32 tensor on device."""
     return torch.tensor(array, dtype=torch.float32, device=device)
 
 
@@ -115,9 +111,9 @@ def sample_batch(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Behaviour-cloning pre-training for the diffusion actor
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 def pretrain_behavior(
     score_model: ScoreNetDex,
@@ -175,9 +171,9 @@ def pretrain_behavior(
     return ckpt_path
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Discriminator pre-training  (mirrors DexDICE.train pretrain block)
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 def pretrain_discriminators(
     critic,
@@ -224,9 +220,9 @@ def pretrain_discriminators(
     print(f"  Uncertainty threshold initialised to {critic.uncertainty_threshold:.4f}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Evaluation
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 def evaluate_policy(
     score_model: ScoreNetDex,
@@ -243,8 +239,8 @@ def evaluate_policy(
     Handles both old (gym) and new (gymnasium) step APIs.
     Returns (mean_return, std_return, mean_cost, std_cost).
 
-    During evaluation, inference_sample is forced to 1 to avoid the O(K×T)
-    per-step DPM cost (K candidate actions × T diffusion steps).
+    During evaluation, inference_sample is forced to 1 to avoid the O(KxT)
+    per-step DPM cost (K candidate actions x T diffusion steps).
     eval_diffusion_steps from config overrides diffusion_steps if set.
     """
     cost_threshold = configs['train'].get('cost_threshold', float('inf'))
@@ -309,9 +305,9 @@ def evaluate_policy(
     )
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Training loop
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 def run_dex_diffusion_DICE(
     configs: dict,
@@ -345,15 +341,15 @@ def run_dex_diffusion_DICE(
             batch_size, obs_standardize, device,
         )
 
-        # ── Update ν and λ (+ discriminators if prior_learning_during_train) ──
+        # -- Update nu and lambda (+ discriminators if prior_learning_during_train) --
         score_model.v[0].update_v0(data)
 
-        # ── Update guidance weight network w_t ────────────────────────────
+        # -- Update guidance weight network w_t ----------------------------
         wt_loss = score_model.v[0].update_wt(data)
 
         tqdm_iter.set_description(f"w_t loss: {wt_loss:.5f}")
 
-        # ── Evaluation ────────────────────────────────────────────────────
+        # -- Evaluation ----------------------------------------------------
         if iteration % eval_freq == 0:
             ret_mean, ret_std, cost_mean, cost_std = evaluate_policy(
                 score_model, env, configs,
@@ -365,8 +361,8 @@ def run_dex_diffusion_DICE(
             )
             lam = score_model.v[0].lambda_.item()
             print(
-                f"iter {iteration}: ret={ret_mean:.2f}±{ret_std:.2f}  "
-                f"cost={cost_mean:.2f}±{cost_std:.2f}  λ={lam:.3f}"
+                f"iter {iteration}: ret={ret_mean:.2f}+/-{ret_std:.2f}  "
+                f"cost={cost_mean:.2f}+/-{cost_std:.2f}  lambda={lam:.3f}"
             )
             if use_wandb:
                 wandb.log(
@@ -387,7 +383,7 @@ def run_dex_diffusion_DICE(
                     os.path.join(save_policy_path, 'dex_diffusion_best.pt'),
                 )
 
-        # ── Checkpoint ────────────────────────────────────────────────────
+        # -- Checkpoint ----------------------------------------------------
         if iteration % save_freq == 0 and save_policy_path:
             os.makedirs(save_policy_path, exist_ok=True)
             torch.save(
@@ -398,7 +394,7 @@ def run_dex_diffusion_DICE(
                 ),
             )
 
-    # ── Final save ────────────────────────────────────────────────────────
+    # -- Final save --------------------------------------------------------
     if save_policy_path:
         os.makedirs(save_policy_path, exist_ok=True)
         torch.save(
@@ -408,9 +404,9 @@ def run_dex_diffusion_DICE(
         print(f"Model saved to {save_policy_path}")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Main
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 def train(configs: dict):
     device = configs['device']
@@ -429,7 +425,7 @@ def train(configs: dict):
         obs_dim = env.observation_space.low.size
     action_dim = env.action_space.low.size
 
-    # ── Load datasets ──────────────────────────────────────────────────────
+    # -- Load datasets ------------------------------------------------------
     print("** Preprocessing datasets ...")
     dataset_path = configs['dataset']['dataset_path']
 
@@ -474,7 +470,7 @@ def train(configs: dict):
 
     print(f"  expert: {n_expert}  safe: {n_safe}  mixed: {n_mixed}")
 
-    # ── Replay buffers ─────────────────────────────────────────────────────
+    # -- Replay buffers -----------------------------------------------------
     max_buf = configs['replay_buffer']['max_replay_buffer_size']
 
     expert_rb = MDPReplayBuffer(max_buf, env, obs_dim=obs_dim)
@@ -490,7 +486,7 @@ def train(configs: dict):
 
     init_obs_buf = InitObsBuffer(env, np.concatenate(init_obs_list))
 
-    # ── Observation standardisation ────────────────────────────────────────
+    # -- Observation standardisation ----------------------------------------
     obs_std_flag = configs['replay_buffer']['standardize_obs']
     act_std_flag = configs['replay_buffer']['standardize_act']
     obs_mean, obs_std = None, None
@@ -504,7 +500,7 @@ def train(configs: dict):
         safe_rb.set_statistics(obs_mean, obs_std, act_mean, act_std)
         mixed_rb.set_statistics(obs_mean, obs_std, act_mean, act_std)
 
-    # ── Build args-like namespace for ScoreNetDex ──────────────────────────
+    # -- Build args-like namespace for ScoreNetDex --------------------------
     import types
     args = types.SimpleNamespace(
         device=device,
@@ -541,7 +537,7 @@ def train(configs: dict):
     import functools
     marginal_prob_std = functools.partial(marginal_prob_std_fn_factory, device=device)
 
-    # ── Diffusion score model ──────────────────────────────────────────────
+    # -- Diffusion score model ----------------------------------------------
     score_model = ScoreNetDex(
         input_dim=obs_dim + action_dim,
         output_dim=action_dim,
@@ -556,7 +552,7 @@ def train(configs: dict):
         score_model.load_state_dict(ckpt, strict=False)
         print("Actor loaded.")
     else:
-        print("No actor_load_path — running BC pretraining on mixed dataset ...")
+        print("No actor_load_path -- running BC pretraining on mixed dataset ...")
         saved_path = pretrain_behavior(
             score_model=score_model,
             mixed_rb=mixed_rb,
@@ -568,7 +564,7 @@ def train(configs: dict):
         configs['diffusion']['actor_load_path'] = saved_path
         print("BC pretraining done.")
 
-    # ── Discriminator pre-training ─────────────────────────────────────────
+    # -- Discriminator pre-training -----------------------------------------
     pretrain_steps = int(configs['train'].get('pretrain_steps', 100_000))
     batch_size     = int(configs['train']['batch_size'])
     pretrain_discriminators(
@@ -582,7 +578,12 @@ def train(configs: dict):
         device=device,
     )
 
-    # ── WandB ──────────────────────────────────────────────────────────────
+    # -- Guidance scale -----------------------------------------------------
+    guidance_scale = float(configs.get('guidance_scale', 1.0))
+    score_model.v[0].guidance_scale = guidance_scale
+    print(f"Guidance scale set to {guidance_scale}")
+
+    # -- WandB --------------------------------------------------------------
     if configs.get('use_wandb', False):
         wandb.init(
             project=configs['wandb']['project'],
@@ -591,7 +592,7 @@ def train(configs: dict):
             settings=configs['wandb'].get('settings', {}),
         )
 
-    # ── Main training ──────────────────────────────────────────────────────
+    # -- Main training ------------------------------------------------------
     print("Running Diffusion-DexDICE ...")
     run_dex_diffusion_DICE(
         configs=configs,
@@ -607,9 +608,9 @@ def train(configs: dict):
     print("Finished.")
 
 
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 # Entry point  (same interface as train.py)
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -617,11 +618,25 @@ if __name__ == "__main__":
                         help="process id (used as seed)")
     parser.add_argument("--config", default="./configs/dex_diffusion.yaml",
                         help="path to YAML config file")
+    parser.add_argument("--guidance_scale", default=None, type=float,
+                        help="override guidance scale (default: use config value)")
     parsed = parser.parse_args()
 
     configs = yaml.load(open(parsed.config, 'r'), Loader=yaml.FullLoader)
     configs['train']['seed'] = parsed.pid
     configs['pid'] = parsed.pid
+
+    if parsed.guidance_scale is not None:
+        configs['guidance_scale'] = parsed.guidance_scale
+
+    # Unique save path per (env, guidance_scale, seed)
+    env_short = configs['env_id']
+    gs_tag = f"gs{configs.get('guidance_scale', 1.0)}"
+    seed_tag = f"seed{parsed.pid}"
+    configs['train']['save_policy_path'] = os.path.join(
+        configs['train'].get('save_policy_path', './checkpoints/dex_diffusion'),
+        env_short, gs_tag, seed_tag,
+    )
 
     # Disable wandb telemetry to avoid git-related errors
     configs.setdefault('wandb', {}).setdefault('settings', {})

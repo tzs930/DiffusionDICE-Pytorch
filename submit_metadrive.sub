@@ -1,0 +1,84 @@
+universe        = vanilla
+executable      = /mnt/nfs/dexdice_rebuttal/DiffusionDICE-Pytorch/run_condor.sh
+getenv          = True
+
+should_transfer_files = NO
+
+request_cpus    = 4
+request_memory  = 26000
+
+log             = /mnt/nfs/dexdice_rebuttal/DiffusionDICE-Pytorch/condor_logs/$(env_short)_gs$(gs)_seed$(seed).log
+output          = /mnt/nfs/dexdice_rebuttal/DiffusionDICE-Pytorch/condor_logs/$(env_short)_gs$(gs)_seed$(seed).out
+error           = /mnt/nfs/dexdice_rebuttal/DiffusionDICE-Pytorch/condor_logs/$(env_short)_gs$(gs)_seed$(seed).err
+
+# -- SMD-easyDense --
+env_short = SMD_easyDense
+arguments = configs/dex_diffusion_SMD_easyDense.yaml $(seed) $(gs)
+
+gs = 2
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 4
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 8
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 16
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+# -- SMD-hardSparse --
+env_short = SMD_hardSparse
+arguments = configs/dex_diffusion_SMD_hardSparse.yaml $(seed) $(gs)
+
+gs = 2
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 4
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 8
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1
+
+gs = 16
+seed = 0
+queue 1
+seed = 1
+queue 1
+seed = 2
+queue 1

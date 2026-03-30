@@ -3,3 +3,6 @@ logs
 wandb
 __pycache__
 .vscode
+checkpoints
+condor_logs
+condor_logs/*

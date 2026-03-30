@@ -270,19 +270,39 @@ class DexDICE_Critic(Critic_Guide):
                 self.nu_network, mixed_s, mixed_s[perm]
             )
 
-        # ─ λ loss (Lagrangian safety constraint) ──
-        lambda_loss = (
+        # ── Update ν (minimise DICE primal) ──
+        self.nu_optimizer.zero_grad()
+        nu_loss.backward()
+        self.nu_optimizer.step()
+
+        # ── Update λ (maximise DICE primal → gradient ascent) ──
+        # Recompute advantage without graph (λ gradient only)
+        with torch.no_grad():
+            mixed_s_a_det = torch.cat([mixed_s, mixed_a], dim=-1)
+            mixed_r_det   = self.r_fn(mixed_s_a_det)
+            safe_ind_det  = (
+                self.uc_disc_network(mixed_s_a_det) > self.uncertainty_threshold
+            ).float()
+            nu_s_det   = self.nu_network(mixed_s)
+            nu_sp_det  = self.nu_network(mixed_s_)
+            
+        adv_for_lambda = (
+            mixed_r_det
+            + self.lambda_ * safe_ind_det
+            + self.gamma * nu_sp_det
+            - nu_s_det
+        )
+        # Gradient ascent on L = (1-γ)E[ν(s₀)] + (1+α)·log-mean-exp(A/(1+α)) - λ
+        # ⇒ minimise -L w.r.t. λ
+        lambda_loss = -(
             (1.0 + self.alpha)
-            * torch.exp(torch.logsumexp(mixed_adv / (1.0 + self.alpha), dim=0))
+            * torch.logsumexp(adv_for_lambda / (1.0 + self.alpha), dim=0)
+            - torch.log(torch.tensor(float(mixed_s.size(0)), device=self.device))
+            * (1.0 + self.alpha)
             - self.lambda_
         )
-
-        # Both optimizers zeroed once; gradients from both backward calls accumulate
-        self.nu_optimizer.zero_grad()
         self.lambda_optimizer.zero_grad()
-        nu_loss.backward(retain_graph=True)
         lambda_loss.backward()
-        self.nu_optimizer.step()
         self.lambda_optimizer.step()
 
         # Periodically refresh the uncertainty threshold
@@ -346,7 +366,7 @@ class DexDICE_Critic(Critic_Guide):
             # SDICE_Critic.independent_clip_dual_loss):
             #   positive advantage → linear growth  (bounded)
             #   negative advantage → exponential decay (bounded < 1)
-            pi_residual = mixed_adv / self.alpha                           # (bz,)
+            pi_residual = mixed_adv / (1.0 + self.alpha)                    # (bz,)
             weight = torch.where(
                 pi_residual >= 0,
                 pi_residual / 2.0 + 1.0,
